@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Frontend / Node.js / Vite
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+*.local
+.eslintcache
+
+# Environment & Secrets (keep .env.example tracked)
+.env.*
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
