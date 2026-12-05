@@ -23,18 +23,18 @@ from app.services.knowledge_retrieval import KnowledgeRetrievalService
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
-@router.post("/messages", response_model=ChatResponse, summary="Submit a mock text turn")
+@router.post("/messages", response_model=ChatResponse, summary="Submit a text turn")
 async def send_chat_message(
     payload: ChatRequest,
     gemini: GeminiLiveService = Depends(get_gemini_live_service),
     knowledge: KnowledgeRetrievalService = Depends(get_knowledge_service),
     actions: ActionApprovalService = Depends(get_action_approval_service),
 ) -> ChatResponse:
-    """Process a query using stubbed Gemini Live and synthetic knowledge retrieval."""
+    """Process a query using Gemini text generation and synthetic retrieval."""
     citations, conflicts = await knowledge.search(
         payload.content, top_k=3, include_deprecated=True
     )
-    reply_text = await gemini.generate_stub_reply(
+    reply_text = await gemini.generate_reply(
         session_id=payload.session_id,
         prompt=payload.content,
         language_hint=payload.language_hint,
@@ -52,7 +52,7 @@ async def send_chat_message(
 
     return ChatResponse(
         session_id=payload.session_id,
-        is_mock=True,
+        is_mock=gemini.is_mock,
         voice_state=VoiceState.IDLE,
         message=message,
         proposed_actions=actions.list_actions(),

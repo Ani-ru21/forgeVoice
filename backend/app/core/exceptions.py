@@ -47,6 +47,21 @@ class ActionStateError(ForgeVoiceError):
         )
 
 
+class GeminiServiceError(ForgeVoiceError):
+    """Safe, user-facing error raised when Gemini generation cannot complete."""
+
+
+class DocumentIngestionError(ForgeVoiceError):
+    """Raised when a document cannot be safely parsed or indexed."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(
+            message,
+            code="document_ingestion_error",
+            status_code=getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422),
+        )
+
+
 def _error_payload(
     request: Request,
     *,

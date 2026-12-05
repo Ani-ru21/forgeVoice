@@ -16,7 +16,7 @@
 |  - API Layer: /health, /api/v1/chat, /knowledge, /actions             |
 |  - Services:                                                          |
 |      * GeminiLiveService (audio session & tool-calling bridge)        |
-|      * KnowledgeRetrievalService (RAG, versioning, conflict checks)   |
+|      * KnowledgeRetrievalService (local embeddings, RAG, conflicts)   |
 |      * ActionApprovalService (human sign-off state machine)           |
 |  - Integrations:                                                      |
 |      * GitHubIssuesClient (read issues + approved draft submission)   |
@@ -31,14 +31,20 @@
         +------------------------+     +---------------------------+
 ```
 
+Phase 3 uses an in-memory local vector store populated from synthetic Markdown
+and plain-text documents. `SentenceTransformerEmbeddingProvider` creates
+384-dimensional `all-MiniLM-L6-v2` embeddings, while optional Gemini text
+synthesis consumes only retrieved context. PostgreSQL/pgvector remains the
+durable storage direction for a later phase.
+
 ## Module Boundaries
 
 ### Backend (`backend/app/`)
 - `main.py`: FastAPI factory, lifespan hooks, CORS, `X-Request-ID` middleware, and structured JSON logging.
-- `core/config.py`: `pydantic-settings` configuration reading `.env` with `use_mock_services=True` by default in the foundation build.
+- `core/config.py`: `pydantic-settings` configuration reading `.env`, including local embedding and chunking settings.
 - `core/exceptions.py`: Typed domain errors (`ResourceNotFoundError`, `ActionStateError`) mapped to uniform JSON error payloads.
 - `models/`: Pydantic v2 schemas for health, chat turns, citations, conflict notices, and proposed actions.
-- `services/`: Abstract interfaces (`GeminiLiveService`, `KnowledgeRetrievalService`) and deterministic foundation stubs, plus `ActionApprovalService`.
+- `services/`: Gemini text/stub services, `LocalVectorKnowledgeService`, pluggable embedding providers, deterministic knowledge stub, and `ActionApprovalService`.
 - `integrations/`: `GitHubIssuesClient` contract and `StubGitHubIssuesClient`.
 
 ### Frontend (`frontend/src/`)
