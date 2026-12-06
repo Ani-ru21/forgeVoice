@@ -1,0 +1,14 @@
+.voice-transcript {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border, #d8dee9);
+  border-radius: 0.75rem;
+  background: var(--surface-muted, #f7f8fa);
+  font-size: 0.9rem;
+}
+
+.voice-transcript div { display: flex; gap: 0.65rem; }
+.voice-transcript strong { min-width: 5.5rem; }
+.voice-transcript span { color: var(--text-muted, #667085); }

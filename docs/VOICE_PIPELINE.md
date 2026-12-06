@@ -1,6 +1,6 @@
 # ForgeVoice — Voice Pipeline Design
 
-> **Status**: Foundation phase uses simulated UI voice states (`idle`, `listening`, `processing`, `speaking`) and stubbed backend session hooks. This document defines the target Gemini Live audio architecture.
+> **Status**: Phase 6A implements the browser microphone → FastAPI WebSocket → Gemini Live → browser native-audio path. RAG/tool calling and durable voice transcripts remain out of scope.
 
 ## 1. End-to-End Audio Streaming Flow
 
@@ -19,6 +19,11 @@
    v
 [Browser Playback Ring Buffer] ---> [AudioWorklet Speaker Output]
 ```
+
+The implemented endpoint is `/api/v1/voice/ws`. Browser binary frames are raw
+16 kHz mono PCM (`audio/pcm;rate=16000`); Gemini audio parts are forwarded as
+24 kHz PCM binary frames. JSON control events are `start`, `audio_end`,
+`interrupt`, and `close`.
 
 ## 2. Audio Buffering & Latency Control
 - **Uplink Chunking**: Capture frames at 16 kHz PCM in 20–40 ms slices (`320–640` samples) to keep end-to-end streaming latency low without flooding WebSocket frames.

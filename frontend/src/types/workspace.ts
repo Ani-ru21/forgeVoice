@@ -1,6 +1,6 @@
 export type VoiceState = "idle" | "listening" | "processing" | "speaking";
 
-export type BackendConnectionState = "checking" | "connected_stub" | "offline";
+export type BackendConnectionState = "checking" | "connected" | "degraded" | "offline";
 
 export type SourceType =
   | "runbook"
@@ -56,12 +56,45 @@ export interface ProposedAction {
   targetRepository: string;
   labels: string[];
   sourceCitations: string[];
+  evidence: string[];
   status: ActionStatus;
   requiresHumanApproval: true;
   createdAt: string;
   reviewedBy?: string;
   reviewedAt?: string;
   reviewNote?: string;
+}
+
+export interface KnowledgeSource {
+  sourceId: string;
+  title: string;
+  sourceType: SourceType;
+  version: string;
+  updatedAt: string;
+  author: string;
+  url?: string;
+  status: "active" | "deprecated" | "superseded";
+  supersededBy?: string;
+  summary: string;
+}
+
+export interface KnowledgeQueryResponse {
+  query: string;
+  answer: string;
+  answerMode: "gemini" | "demo";
+  isMock: boolean;
+  context: Array<{
+    chunkId: string;
+    sourceId: string;
+    section: string;
+    text: string;
+    semanticScore: number;
+    keywordScore: number;
+    relevanceScore: number;
+  }>;
+  citations: Citation[];
+  sources: KnowledgeSource[];
+  conflicts: ConflictNotice[];
 }
 
 export interface SubsystemHealth {

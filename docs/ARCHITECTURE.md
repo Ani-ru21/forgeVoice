@@ -9,7 +9,7 @@
 |  - CitationsPanel           - ProposedActionsPanel (Human Approval)   |
 |  - Future: Web Audio API AudioWorklet (16 kHz PCM in / 24 kHz out)    |
 +--------------------------+------------------------+-------------------+
-                           | REST (/api/v1)         | Future: WebSocket
+                           | REST (/api/v1)         | WebSocket
                            v                        v (/api/v1/voice/ws)
 +-----------------------------------------------------------------------+
 |                       Backend (FastAPI + Pydantic)                    |
@@ -37,6 +37,12 @@ and plain-text documents. `SentenceTransformerEmbeddingProvider` creates
 synthesis consumes only retrieved context. PostgreSQL/pgvector remains the
 durable storage direction for a later phase.
 
+Phase 4 adds `GitHubIssuesApiClient`, a server-side REST client for the
+configured repository. Read-only issue listing/retrieval is exposed through
+`/api/v1/github`. Creating an issue is only possible inside
+`ActionApprovalService.approve_action()` after a pending action is explicitly
+approved; the client also rejects drafts without an approval marker.
+
 ## Module Boundaries
 
 ### Backend (`backend/app/`)
@@ -44,12 +50,14 @@ durable storage direction for a later phase.
 - `core/config.py`: `pydantic-settings` configuration reading `.env`, including local embedding and chunking settings.
 - `core/exceptions.py`: Typed domain errors (`ResourceNotFoundError`, `ActionStateError`) mapped to uniform JSON error payloads.
 - `models/`: Pydantic v2 schemas for health, chat turns, citations, conflict notices, and proposed actions.
-- `services/`: Gemini text/stub services, `LocalVectorKnowledgeService`, pluggable embedding providers, deterministic knowledge stub, and `ActionApprovalService`.
+- `services/`: Gemini text and native-audio Live services, `LocalVectorKnowledgeService`, pluggable embedding providers, deterministic knowledge stub, and `ActionApprovalService`.
+- `api/v1/voice.py`: Per-browser WebSocket relay. It forwards raw PCM and Live interruption/turn events but never exposes the Gemini credential.
 - `integrations/`: `GitHubIssuesClient` contract and `StubGitHubIssuesClient`.
 
 ### Frontend (`frontend/src/`)
 - `types/workspace.ts`: TypeScript mirrors of the backend Pydantic contracts.
-- `hooks/useForgeVoiceWorkspace.ts`: Local workspace state, simulated voice state cycling, barge-in simulation, and backend `/health` polling.
+- `hooks/useForgeVoiceWorkspace.ts`: Backend-backed query, citation, error, health, and action approval state for the text workspace.
+- `services/apiClient.ts`: Typed browser client for knowledge queries, health, proposed actions, and explicit approval/rejection decisions. It never receives provider credentials.
 - `components/`: Focused UI panels for conversation, microphone state control, source citations/conflicts, and human-approved action sign-off.
 
 ## Deployment Target

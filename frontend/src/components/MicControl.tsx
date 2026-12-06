@@ -1,95 +1,12 @@
+import { LiveConnectionState } from "../hooks/useLiveVoiceSession";
 import { VoiceState } from "../types/workspace";
+import "../styles/voice.css";
 
-interface MicControlProps {
-  voiceState: VoiceState;
-  onSelectState: (state: VoiceState) => void;
-  onCycleState: () => void;
-  onSimulateBargeIn: () => void;
-}
+interface MicControlProps { connectionState: LiveConnectionState; voiceState: VoiceState; error: string | null; onStart: () => void; onStop: () => void; onInterrupt: () => void; }
 
-const STATE_DETAILS: Record<
-  VoiceState,
-  { label: string; helper: string }
-> = {
-  idle: {
-    label: "Idle",
-    helper: "Ready for voice or text query (simulated UI state)",
-  },
-  listening: {
-    label: "Listening",
-    helper: "Simulated VAD active — awaiting EN / EN-HI / EN-KN audio",
-  },
-  processing: {
-    label: "Processing",
-    helper: "Simulated retrieval & conflict check in progress",
-  },
-  speaking: {
-    label: "Speaking",
-    helper: "Simulated audio playback — barge-in interrupt enabled",
-  },
-};
+const LABELS: Record<LiveConnectionState, string> = { idle: "Start voice", connecting: "Connecting…", connected: "Stop voice", error: "Retry voice" };
 
-const VOICE_STATES: VoiceState[] = [
-  "idle",
-  "listening",
-  "processing",
-  "speaking",
-];
-
-export function MicControl({
-  voiceState,
-  onSelectState,
-  onCycleState,
-  onSimulateBargeIn,
-}: MicControlProps) {
-  const active = STATE_DETAILS[voiceState];
-
-  return (
-    <section className="mic-control" aria-label="Simulated Microphone Control">
-      <div className="mic-control__main">
-        <button
-          type="button"
-          className={`mic-button mic-button--${voiceState}`}
-          onClick={onCycleState}
-          aria-label={`Microphone state ${active.label}. Click to cycle simulated states.`}
-        >
-          <span className="mic-button__ring" aria-hidden="true" />
-          <span className="mic-button__label">{active.label}</span>
-        </button>
-
-        <div className="mic-control__info">
-          <div className="mic-control__headline">
-            <strong>Microphone Control</strong>
-            <span className="badge badge--subtle">Simulated (No Live Audio)</span>
-          </div>
-          <p className="mic-control__helper">{active.helper}</p>
-
-          <div className="mic-control__state-pills" role="group" aria-label="Voice state selector">
-            {VOICE_STATES.map((state) => (
-              <button
-                key={state}
-                type="button"
-                className={`state-chip ${
-                  voiceState === state ? "state-chip--active" : ""
-                }`}
-                onClick={() => onSelectState(state)}
-              >
-                {STATE_DETAILS[state].label}
-              </button>
-            ))}
-
-            {voiceState === "speaking" && (
-              <button
-                type="button"
-                className="btn btn--warning btn--sm"
-                onClick={onSimulateBargeIn}
-              >
-                Simulate Barge-In
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+export function MicControl({ connectionState, voiceState, error, onStart, onStop, onInterrupt }: MicControlProps) {
+  const active = connectionState === "connected";
+  return <section className="mic-control" aria-label="Native voice control"><div className="mic-control__main"><button type="button" className={`mic-button mic-button--${voiceState}`} onClick={active ? onStop : onStart} disabled={connectionState === "connecting"} aria-label={LABELS[connectionState]}><span className="mic-button__ring" aria-hidden="true" />{LABELS[connectionState]}</button><div className="mic-control__info"><div className="mic-control__headline"><strong>Native voice</strong><span className={`badge ${active ? "badge--ok" : connectionState === "error" ? "badge--danger" : "badge--subtle"}`}>{connectionState === "connected" ? voiceState : connectionState}</span></div><p className="mic-control__helper">16 kHz microphone PCM → Gemini Live → 24 kHz native audio. Browser microphone access is requested only when started.</p>{active && voiceState === "speaking" && <button type="button" className="btn btn--warning btn--sm" onClick={onInterrupt}>Interrupt response</button>}{error && <p className="mic-error" role="alert">{error}</p>}</div></div></section>;
 }

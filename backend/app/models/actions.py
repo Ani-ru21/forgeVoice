@@ -32,6 +32,7 @@ class ProposedAction(BaseModel):
     target_repository: str | None = None
     labels: list[str] = Field(default_factory=list)
     source_citations: list[str] = Field(default_factory=list)
+    evidence: list[str] = Field(default_factory=list)
     status: ActionStatus = ActionStatus.PENDING_APPROVAL
     requires_human_approval: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

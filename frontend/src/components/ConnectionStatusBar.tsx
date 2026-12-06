@@ -13,8 +13,9 @@ interface ConnectionStatusBarProps {
 
 const BACKEND_LABEL: Record<BackendConnectionState, string> = {
   checking: "Checking Backend...",
-  connected_stub: "FastAPI Connected (Stub Mode)",
-  offline: "Backend Offline (Mock UI Only)",
+  connected: "Backend connected",
+  degraded: "Backend connected · degraded",
+  offline: "Backend unavailable",
 };
 
 export function ConnectionStatusBar({
@@ -38,10 +39,6 @@ export function ConnectionStatusBar({
       </div>
 
       <div className="status-bar__indicators">
-        <span className="pill pill--mock" title="External AI and ticket APIs are not connected yet">
-          Mock UI &amp; Synthetic Data
-        </span>
-
         <span className={`pill pill--${backendStatus}`}>
           <span className="status-dot" aria-hidden="true" />
           {BACKEND_LABEL[backendStatus]}
@@ -49,7 +46,7 @@ export function ConnectionStatusBar({
         </span>
 
         <span className={`pill pill--voice-${voiceState}`}>
-          Voice State: <strong>{voiceState.toUpperCase()}</strong>
+          Text pipeline: <strong>{voiceState === "processing" ? "PROCESSING" : "READY"}</strong>
         </span>
 
         <button

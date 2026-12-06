@@ -3,13 +3,18 @@
 from functools import lru_cache
 
 from app.core.config import get_settings
-from app.integrations.github_issues import GitHubIssuesClient, StubGitHubIssuesClient
+from app.integrations.github_issues import (
+    GitHubIssuesApiClient,
+    GitHubIssuesClient,
+    StubGitHubIssuesClient,
+)
 from app.services.action_approval import ActionApprovalService
 from app.services.gemini_live import (
     GeminiLiveService,
     GeminiTextService,
     StubGeminiLiveService,
 )
+from app.services.gemini_live_audio import GeminiLiveAudioService, StubGeminiLiveAudioService
 from app.services.knowledge_retrieval import (
     KnowledgeRetrievalService,
     LocalVectorKnowledgeService,
@@ -19,8 +24,16 @@ from app.services.knowledge_retrieval import (
 
 @lru_cache
 def get_github_client() -> GitHubIssuesClient:
-    """Return the GitHub Issues client (stubbed in foundation)."""
-    return StubGitHubIssuesClient()
+    """Return the configured GitHub REST client or the offline stub."""
+    settings = get_settings()
+    if settings.use_mock_services:
+        return StubGitHubIssuesClient()
+    return GitHubIssuesApiClient(
+        token=settings.github_token,
+        owner=settings.github_repo_owner,
+        repository=settings.github_repo_name,
+        timeout_seconds=settings.github_api_timeout_seconds,
+    )
 
 
 @lru_cache
@@ -33,6 +46,19 @@ def get_gemini_live_service() -> GeminiLiveService:
         api_key=settings.gemini_api_key,
         model_name=settings.gemini_text_model,
         timeout_seconds=settings.gemini_timeout_seconds,
+    )
+
+
+@lru_cache
+def get_gemini_live_audio_service() -> GeminiLiveAudioService:
+    """Return the native audio Live service without changing text Gemini DI."""
+    settings = get_settings()
+    if settings.use_mock_services:
+        return StubGeminiLiveAudioService(model_name=settings.gemini_live_model)
+    return GeminiLiveAudioService(
+        api_key=settings.gemini_api_key,
+        model_name=settings.gemini_live_model,
+        timeout_seconds=settings.gemini_live_timeout_seconds,
     )
 
 
@@ -52,4 +78,13 @@ def get_knowledge_service() -> KnowledgeRetrievalService:
 @lru_cache
 def get_action_approval_service() -> ActionApprovalService:
     """Return the human-in-the-loop proposed action service."""
-    return ActionApprovalService(github_client=get_github_client())
+    settings = get_settings()
+    configured_repository = None
+    if settings.github_repo_owner and settings.github_repo_name:
+        configured_repository = (
+            f"{settings.github_repo_owner}/{settings.github_repo_name}"
+        )
+    return ActionApprovalService(
+        github_client=get_github_client(),
+        target_repository=configured_repository,
+    )

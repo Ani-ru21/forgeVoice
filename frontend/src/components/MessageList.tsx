@@ -39,7 +39,7 @@ export function MessageList({
             </div>
           </div>
 
-          <p className="message-card__body">{msg.content}</p>
+          <div className="message-card__body">{msg.content.split(/(```[\s\S]*?```)/g).map((part, index) => part.startsWith("```") ? <pre key={index}><code>{part.replace(/^```\w*\n?/, "").replace(/```$/, "")}</code></pre> : <p key={index}>{part}</p>)}</div>
 
           {msg.conflicts.length > 0 && (
             <div className="message-card__conflicts">

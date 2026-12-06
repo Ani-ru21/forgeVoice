@@ -16,5 +16,5 @@ Shortlisted for **PS01: Voice-Powered Enterprise Knowledge & Decision Agent** (B
 ## Foundation Scope vs. Future Phases
 In this **Foundation** phase:
 - The FastAPI backend, Pydantic domain contracts, service/integration interfaces, and tests are runnable offline using deterministic stubs.
-- The React + TypeScript + Vite frontend displays the complete engineering workspace using mock data and simulated voice state transitions.
-- External Gemini Live, pgvector, and GitHub API calls are intentionally disabled until subsequent integration phases.
+- The React + TypeScript + Vite frontend provides the engineering workspace, native Live audio controls, citations, conflicts, and approval UI.
+- Gemini Live audio is implemented as an opt-in server-side WebSocket relay; pgvector, RAG function calling, and GitHub tool calling remain out of scope for Phase 6A.

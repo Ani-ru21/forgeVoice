@@ -36,9 +36,10 @@ class Settings(BaseSettings):
     # Integration placeholders (never hardcode real secrets)
     gemini_api_key: str | None = Field(default=None)
     gemini_text_model: str = Field(default="gemini-2.5-flash")
-    gemini_live_model: str = Field(default="gemini-2.5-flash-native-audio-preview")
+    gemini_live_model: str = Field(default="gemini-3.8-live")
     gemini_embedding_model: str = Field(default="text-embedding-004")
     gemini_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
+    gemini_live_timeout_seconds: float = Field(default=30.0, gt=0, le=120)
 
     database_url: str | None = Field(default=None)
 
@@ -52,6 +53,7 @@ class Settings(BaseSettings):
     github_token: str | None = Field(default=None)
     github_repo_owner: str | None = Field(default=None)
     github_repo_name: str | None = Field(default=None)
+    github_api_timeout_seconds: float = Field(default=15.0, gt=0, le=120)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

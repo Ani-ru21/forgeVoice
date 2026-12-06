@@ -24,13 +24,12 @@ def test_real_gemini_text_generation() -> None:
     settings = Settings()
     if settings.use_mock_services:
         pytest.skip("Set USE_MOCK_SERVICES=false to enable the real Gemini integration test.")
-    if not settings.gemini_api_key or settings.gemini_api_key.lower().startswith(
-        ("your_", "replace_", "changeme")
-    ):
+    api_key = settings.gemini_api_key.strip() if settings.gemini_api_key else ""
+    if not api_key or api_key.lower().startswith(("your_", "replace_", "changeme")):
         pytest.skip("Set GEMINI_API_KEY to enable the real Gemini integration test.")
 
     service = GeminiTextService(
-        api_key=settings.gemini_api_key,
+        api_key=api_key,
         model_name=settings.gemini_text_model,
         timeout_seconds=settings.gemini_timeout_seconds,
     )

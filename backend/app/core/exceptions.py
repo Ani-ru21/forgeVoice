@@ -62,6 +62,10 @@ class DocumentIngestionError(ForgeVoiceError):
         )
 
 
+class GitHubIntegrationError(ForgeVoiceError):
+    """Safe, user-facing error raised by the GitHub Issues integration."""
+
+
 def _error_payload(
     request: Request,
     *,

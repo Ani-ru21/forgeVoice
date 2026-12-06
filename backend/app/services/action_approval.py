@@ -16,8 +16,13 @@ from app.models.actions import (
 class ActionApprovalService:
     """Manages proposed engineering actions with mandatory explicit human approval."""
 
-    def __init__(self, github_client: GitHubIssuesClient) -> None:
+    def __init__(
+        self,
+        github_client: GitHubIssuesClient,
+        target_repository: str | None = None,
+    ) -> None:
         self._github_client = github_client
+        self._target_repository = target_repository
         self._actions: dict[str, ProposedAction] = {
             "ACT-101": ProposedAction(
                 action_id="ACT-101",
@@ -28,9 +33,13 @@ class ActionApprovalService:
                     "contradicting active Runbook SRC-RB-204 v2.4 (78C / 150ms). "
                     "Create an engineering tracking issue to archive or update the wiki."
                 ),
-                target_repository="forgevoice-org/lab-runbooks",
+                target_repository=target_repository or "forgevoice-org/lab-runbooks",
                 labels=["documentation", "safety-limit", "conflict-detected"],
                 source_citations=["SRC-RB-204", "SRC-WK-109"],
+                evidence=[
+                    "SRC-RB-204 v2.4 specifies a 78C cutoff and 150ms 24V delay.",
+                    "SRC-WK-109 v1.1 specifies an outdated 85C cutoff and no delay.",
+                ],
                 status=ActionStatus.PENDING_APPROVAL,
                 requires_human_approval=True,
             ),
@@ -42,9 +51,12 @@ class ActionApprovalService:
                     "Link GitHub Issue #412 reproduction findings to the standard CAN "
                     "diagnostics SOP so lab engineers verify jumper J4 before swapping transceivers."
                 ),
-                target_repository="forgevoice-org/hil-diagnostics",
+                target_repository=target_repository or "forgevoice-org/hil-diagnostics",
                 labels=["can-bus", "sop-update"],
                 source_citations=["SRC-GH-412"],
+                evidence=[
+                    "SRC-GH-412 reports CAN CRC drops when Rack B jumper J4 termination is open."
+                ],
                 status=ActionStatus.PENDING_APPROVAL,
                 requires_human_approval=True,
             ),
@@ -64,7 +76,7 @@ class ActionApprovalService:
     async def approve_action(
         self, action_id: str, decision: ActionDecisionRequest
     ) -> ActionDecisionResponse:
-        """Approve a pending action and pass it to the stubbed integration."""
+        """Approve a pending action and pass it to GitHub exactly once."""
         action = self.get_action(action_id)
         if action.status != ActionStatus.PENDING_APPROVAL:
             raise ActionStateError(
@@ -80,12 +92,19 @@ class ActionApprovalService:
             }
         )
 
+        evidence = "\n".join(f"- {item}" for item in approved.evidence)
+        citations = ", ".join(approved.source_citations)
         result = await self._github_client.create_issue(
             IssueDraft(
                 repository=approved.target_repository or "unconfigured/repo",
                 title=approved.title,
-                body=approved.description,
+                body=(
+                    f"{approved.description}\n\n"
+                    f"Supporting evidence:\n{evidence or '- Not provided'}\n\n"
+                    f"Source citations: {citations or 'None provided'}"
+                ),
                 labels=approved.labels,
+                approval_granted=True,
             )
         )
 

@@ -12,7 +12,7 @@ interface ProposedActionsPanelProps {
 
 const STATUS_BADGE: Record<ActionStatus, { label: string; className: string }> = {
   pending_approval: { label: "Pending Approval", className: "badge--warn" },
-  approved: { label: "Approved (Mock)", className: "badge--ok" },
+  approved: { label: "Approved", className: "badge--ok" },
   rejected: { label: "Rejected", className: "badge--danger" },
   executed: { label: "Executed", className: "badge--ok" },
 };
@@ -29,7 +29,7 @@ export function ProposedActionsPanel({
         <div>
           <h2 className="panel__title">Proposed Actions</h2>
           <p className="panel__caption">
-            Human-in-the-loop approval gate before creating external tickets
+            Human approval is required before any external ticket is created
           </p>
         </div>
         <span className="badge badge--subtle">
@@ -38,9 +38,8 @@ export function ProposedActionsPanel({
       </div>
 
       <div className="guardrail-notice">
-        <strong>Safety Guardrail:</strong> ForgeVoice never creates GitHub
-        issues automatically. Every draft requires explicit human sign-off (mock
-        UI only in this foundation build).
+        <strong>Safety guardrail:</strong> This queue only drafts actions. The
+        backend performs the GitHub call after an explicit approval.
       </div>
 
       <div className="action-list">
@@ -58,6 +57,7 @@ export function ProposedActionsPanel({
 
               <h3 className="action-card__title">{action.title}</h3>
               <p className="action-card__desc">{action.description}</p>
+              {action.evidence.length > 0 && <div className="action-card__evidence"><strong>Evidence</strong>{action.evidence.map((item) => <span key={item}>{item}</span>)}</div>}
 
               <div className="action-card__meta">
                 <span>Sources: {action.sourceCitations.join(", ")}</span>
@@ -88,13 +88,13 @@ export function ProposedActionsPanel({
                     <button
                       type="button"
                       className="btn btn--primary btn--sm"
-                      onClick={() =>
-                        onReviewAction(
+                      onClick={() => {
+                        if (window.confirm("Approve this action? The backend may create a GitHub issue in the configured repository.")) onReviewAction(
                           action.actionId,
                           "approved",
                           notesByAction[action.actionId]
-                        )
-                      }
+                        );
+                      }}
                     >
                       Approve Draft
                     </button>

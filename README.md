@@ -5,10 +5,10 @@
 
 ForgeVoice acts like a senior engineering colleague in the lab: it listens to natural conversations (including English–Hindi and English–Kannada code-switching), retrieves versioned technical knowledge, surfaces conflicts between outdated wikis and active runbooks, cites its sources, and drafts engineering actions (such as GitHub Issues) that execute **only** after explicit human approval.
 
-## Current Status: Phase 3 Local Knowledge Pipeline
+## Current Status: Phase 6A Gemini Live Native Audio MVP
 This repository currently contains the **clean foundation build**:
-- **Backend**: Runnable FastAPI service with `/health`, `/api/v1` endpoints, environment configuration, structured JSON logging, Pydantic schemas, pytest coverage, local document ingestion, sentence-transformer embeddings, vector retrieval, citations, and conflict detection. Gemini text generation remains optional; Gemini Live audio, pgvector, and GitHub calls remain out of scope.
-- **Frontend**: Runnable React + TypeScript + Vite interface using **mock data** and simulated microphone states (`idle`, `listening`, `processing`, `speaking`).
+- **Backend**: Runnable FastAPI service with `/health`, `/api/v1` endpoints, local document ingestion, sentence-transformer embeddings, vector retrieval, citations, conflict detection, optional Gemini synthesis, and a guarded GitHub Issues REST integration. Gemini Live audio, pgvector, and automated GitHub actions remain out of scope.
+- **Frontend**: Responsive React + TypeScript + Vite workspace connected to knowledge/action APIs plus a native microphone-to-Gemini Live audio path.
 - **Docs**: Architecture, voice streaming/barge-in, knowledge/conflict pipeline, and roadmap documentation under [`docs/`](./docs/).
 
 ## Project Structure
@@ -31,7 +31,7 @@ forgeVoice/
 │   │   ├── components/     # Status bar, MicControl, MessageList, Citations, Actions
 │   │   ├── hooks/          # Workspace state & simulated voice hook
 │   │   ├── pages/          # WorkspacePage
-│   │   ├── services/       # Health check client & synthetic mock data
+│   │   ├── services/       # Backend API client and query suggestions
 │   │   ├── styles/         # Dark engineering UI stylesheet
 │   │   └── types/          # TypeScript domain models
 │   ├── index.html
@@ -66,6 +66,45 @@ GEMINI_TEXT_MODEL=gemini-2.5-flash
 ```
 
 Never put `GEMINI_API_KEY` in frontend code or any `VITE_*` variable. The backend reads it from application settings and sends requests to Google.
+
+To enable the real GitHub client, configure a dedicated test repository and a least-privilege token in `backend/.env`:
+
+```env
+USE_MOCK_SERVICES=false
+GITHUB_TOKEN=your_github_pat_here
+GITHUB_REPO_OWNER=your_org_or_username
+GITHUB_REPO_NAME=your_test_repo
+```
+
+The read-only endpoints are `GET /api/v1/github/issues` and
+`GET /api/v1/github/issues/{issue_number}`. Issue creation is only reached by
+explicitly approving a pending action through
+`POST /api/v1/actions/{action_id}/approve`; suggestions alone never create an
+issue. Unit tests use mocked HTTP responses and do not create live issues.
+
+PowerShell manual verification with a dedicated test repository:
+
+```powershell
+cd backend
+$env:USE_MOCK_SERVICES="false"
+..venvScriptspython.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+In another PowerShell window, verify read access first:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/github/issues
+```
+
+Only after reviewing a pending proposal should you explicitly approve it:
+
+```powershell
+$decision = @{ reviewer = "your-name"; note = "Approved for the dedicated test repository" } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/actions/ACT-101/approve -Method Post -ContentType "application/json" -Body $decision
+```
+
+This final command can create a real issue. Do not run it against a personal or
+confidential repository, and do not treat a successful local test as live API verification.
 
 ### 2. Run the Backend (FastAPI)
 ```powershell
@@ -122,6 +161,18 @@ Open `http://localhost:5173`. To build for production:
 ```powershell
 npm run build
 ```
+
+### 5. Native voice MVP
+
+The browser connects to `ws://127.0.0.1:8000/api/v1/voice/ws`. It sends mono,
+16 kHz, signed 16-bit little-endian PCM from an `AudioWorklet`; the backend
+keeps the Gemini Live session server-side and forwards native 24 kHz PCM back
+to the browser. Set `USE_MOCK_SERVICES=false`, configure a newly rotated
+`GEMINI_API_KEY` in `backend/.env`, and select a Live model available to your
+account with `GEMINI_LIVE_MODEL`. The key is never sent to Vite.
+
+The default model is `gemini-3.8-live`; Live model availability and billing are
+account-dependent. The default automated tests never open a Google session.
 
 ## Documentation
 - [`docs/PROJECT_OVERVIEW.md`](./docs/PROJECT_OVERVIEW.md)
