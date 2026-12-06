@@ -1,182 +1,187 @@
 # ForgeVoice
 
-> **Voice-First Engineering Knowledge & Decision Assistant**  
-> *Build with Google Gemini Hackathon — PS01: Voice-Powered Enterprise Knowledge & Decision Agent*
+**A voice-first engineering assistant powered by Gemini Live.**
 
-ForgeVoice acts like a senior engineering colleague in the lab: it listens to natural conversations (including English–Hindi and English–Kannada code-switching), retrieves versioned technical knowledge, surfaces conflicts between outdated wikis and active runbooks, cites its sources, and drafts engineering actions (such as GitHub Issues) that execute **only** after explicit human approval.
+ForgeVoice is a prototype for natural, multi-turn technical conversations. It is designed to feel like a helpful senior engineering colleague: an engineer can ask a question aloud, interrupt an answer, add context, and continue the conversation without restarting the voice session.
 
-## Current Status: Phase 6A Gemini Live Native Audio MVP
-This repository currently contains the **clean foundation build**:
-- **Backend**: Runnable FastAPI service with `/health`, `/api/v1` endpoints, local document ingestion, sentence-transformer embeddings, vector retrieval, citations, conflict detection, optional Gemini synthesis, and a guarded GitHub Issues REST integration. Gemini Live audio, pgvector, and automated GitHub actions remain out of scope.
-- **Frontend**: Responsive React + TypeScript + Vite workspace connected to knowledge/action APIs plus a native microphone-to-Gemini Live audio path.
-- **Docs**: Architecture, voice streaming/barge-in, knowledge/conflict pipeline, and roadmap documentation under [`docs/`](./docs/).
+> **Release status (6 December 2026):** The Gemini Live browser voice flow, including manual interruption and conversational recovery, has been manually tested by the project author. Automated tests and a fresh-environment release run must still be executed before treating this as a fully verified release. The RAG/knowledge modules are present in the repository but are **not configured as part of the current voice demo**.
 
-## Project Structure
+## What is implemented
+
+### Gemini Live voice demo
+- Browser microphone capture using `getUserMedia` and an `AudioWorklet`.
+- Mono 16 kHz PCM audio streamed to the FastAPI backend over WebSocket.
+- Backend-managed Gemini Live session; the Gemini API key stays server-side.
+- Native 24 kHz PCM audio streamed back to browser playback.
+- Multi-turn voice conversation over a persistent WebSocket session.
+- Interruption handling that clears queued browser playback and suppresses stale output for the interrupted turn.
+- Connection, listening, speaking, interruption, and error state handling in the frontend.
+- English-focused system instructions that also ask Gemini Live to understand English–Hindi and English–Kannada code-switching. Robust multilingual/noisy-lab performance has not been formally benchmarked.
+
+**Manual verification:** The author tested a browser conversation, interrupted Gemini while it was speaking, asked it to continue from the previous point, and interrupted again. That tested flow worked. This is a manual test, not a claim that every browser, network, device, or acoustic condition has been validated.
+
+### Other code currently in the repository
+- FastAPI health endpoint and versioned API router.
+- Prototype knowledge/RAG modules for Markdown/plain-text ingestion, chunking, local sentence-transformer embeddings, in-memory similarity retrieval, citations, and potential conflict notices.
+- GitHub Issues integration code with read endpoints and an explicit approval path for proposed issue creation.
+- React + TypeScript + Vite workspace and UI components for knowledge results, citations, conflicts, and action proposals.
+- Unit and integration test files for backend services, API routes, voice WebSocket behaviour, and frontend voice state.
+
+The presence of these modules does **not** mean they are all connected to the current voice experience or ready for production use. See [Current limitations](#current-limitations).
+
+## Current limitations — be accurate about the demo
+
+- **RAG is not part of the verified voice flow.** The current Gemini Live voice session does not retrieve knowledge-base passages or speak RAG citations.
+- **No persistent vector database is configured.** PostgreSQL/pgvector is not set up. The knowledge prototype uses an in-process index when its service is invoked; it is not durable across backend restarts.
+- **Knowledge retrieval is not release-verified.** Treat the knowledge/RAG endpoints and related UI as experimental/unconfigured for this demo. Do not rely on them for the recorded submission.
+- **GitHub issue creation is not verified against a live target repository for this release.** The code includes read endpoints and a human-approval gate, but live credentials, repository permissions, and issue creation must be configured and tested separately.
+- **Voice transcripts and sessions are not durably stored.** The voice WebSocket session is scoped to the active browser connection; durable history/session resumption is not implemented.
+- **No formal noisy-lab, latency, multilingual accuracy, or cross-browser benchmark has been completed.**
+- **No production deployment, authentication/authorization layer, or production observability setup is provided.**
+- Gemini Live model availability, API quota, and billing depend on the Google AI account and selected model.
+
+## Architecture
 
 ```text
-forgeVoice/
-├── backend/
-│   ├── app/
-│   │   ├── api/            # /health and /api/v1 routers + DI
-│   │   ├── core/           # Config, structured JSON logging, exceptions
-│   │   ├── integrations/   # GitHubIssuesClient interface & stub
-│   │   ├── models/         # Pydantic v2 schemas
-│   │   ├── services/       # GeminiLive, KnowledgeRetrieval, ActionApproval
-│   │   └── main.py         # FastAPI app factory
-│   ├── tests/              # Pytest API & contract tests
-│   ├── pyproject.toml
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/     # Status bar, MicControl, MessageList, Citations, Actions
-│   │   ├── hooks/          # Workspace state & simulated voice hook
-│   │   ├── pages/          # WorkspacePage
-│   │   ├── services/       # Backend API client and query suggestions
-│   │   ├── styles/         # Dark engineering UI stylesheet
-│   │   └── types/          # TypeScript domain models
-│   ├── index.html
-│   ├── package.json
-│   ├── tsconfig.json
-│   └── vite.config.ts
-├── docs/                   # Architecture & pipeline documentation
-├── .env.example
-└── .gitignore
+Browser
+  Microphone
+     |
+     v
+getUserMedia + AudioWorklet
+  16 kHz mono PCM
+     |
+     v
+WebSocket: /api/v1/voice/ws
+     |
+     v
+FastAPI voice relay
+     |
+     v
+Gemini Live API (server-side session)
+     |
+     v
+24 kHz PCM audio
+     |
+     v
+Browser AudioWorklet playback
 ```
 
-## Quick Start
+The voice path is independent of PostgreSQL/pgvector and does not require the RAG service to be configured. The backend still needs a valid Gemini API key and a Live model available to the account.
 
-### 1. Environment Variables
-Copy the root template into the backend directory. Keep the real file untracked:
-```bash
-cp .env.example backend/.env
+## Quick start — Windows PowerShell
+
+### 1. Prerequisites
+- Python 3.11 or a compatible version supported by the pinned project dependencies.
+- Node.js 18+ and npm.
+- A Google Gemini API key with access to a Gemini Live model.
+
+### 2. Configure the backend
+
+From the repository root:
+
+```powershell
+cd backend
+Copy-Item ..\.env.example .env
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-For offline development and tests, keep:
-
-```env
-USE_MOCK_SERVICES=true
-```
-
-To enable Gemini text generation, set these backend-only values in `backend/.env`:
+Edit `backend/.env` and set:
 
 ```env
 USE_MOCK_SERVICES=false
 GEMINI_API_KEY=your_real_gemini_api_key
-GEMINI_TEXT_MODEL=gemini-2.5-flash
+GEMINI_LIVE_MODEL=your_available_gemini_live_model
 ```
 
-Never put `GEMINI_API_KEY` in frontend code or any `VITE_*` variable. The backend reads it from application settings and sends requests to Google.
+Use a Live model enabled for your Google AI account. Model names and availability can change. Keep the real key only in `backend/.env`; never put it in frontend code or a `VITE_*` variable.
 
-To enable the real GitHub client, configure a dedicated test repository and a least-privilege token in `backend/.env`:
+### 3. Start the backend
 
-```env
-USE_MOCK_SERVICES=false
-GITHUB_TOKEN=your_github_pat_here
-GITHUB_REPO_OWNER=your_org_or_username
-GITHUB_REPO_NAME=your_test_repo
-```
-
-The read-only endpoints are `GET /api/v1/github/issues` and
-`GET /api/v1/github/issues/{issue_number}`. Issue creation is only reached by
-explicitly approving a pending action through
-`POST /api/v1/actions/{action_id}/approve`; suggestions alone never create an
-issue. Unit tests use mocked HTTP responses and do not create live issues.
-
-PowerShell manual verification with a dedicated test repository:
+From the `backend` directory:
 
 ```powershell
-cd backend
-$env:USE_MOCK_SERVICES="false"
-..venvScriptspython.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-In another PowerShell window, verify read access first:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/github/issues
-```
-
-Only after reviewing a pending proposal should you explicitly approve it:
-
-```powershell
-$decision = @{ reviewer = "your-name"; note = "Approved for the dedicated test repository" } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/actions/ACT-101/approve -Method Post -ContentType "application/json" -Body $decision
-```
-
-This final command can create a real issue. Do not run it against a personal or
-confidential repository, and do not treat a successful local test as live API verification.
-
-### 2. Run the Backend (FastAPI)
-```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
-Verify health: `GET http://127.0.0.1:8000/health` (interactive OpenAPI docs at `http://127.0.0.1:8000/docs`).
 
-### 3. Knowledge API
+Check `http://127.0.0.1:8000/health`. API documentation is available at `http://127.0.0.1:8000/docs`.
 
-The local pipeline seeds three synthetic engineering documents on first use. It supports Markdown and plain text ingestion:
+### 4. Start the frontend
 
-```powershell
-$body = @{
-  source_id = "SRC-LOCAL-001"
-  title = "Device A Recovery Runbook"
-  content = "# Recovery\n\nBuild 4.8.2 is approved for Device A recovery after the signed-image check."
-  source_type = "runbook"
-  format = "markdown"
-  version = "v1.0"
-  updated_at = "2026-12-05T10:00:00Z"
-  author = "Release Engineering"
-  status = "active"
-} | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/knowledge/documents -Method Post -ContentType "application/json" -Body $body
+Open a second PowerShell window:
 
-$query = @{ query = "Is build 4.8.2 approved for Device A recovery?"; top_k = 5; include_deprecated = $true } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/knowledge/query -Method Post -ContentType "application/json" -Body $query
-```
-
-`/api/v1/knowledge/search` returns local vector-retrieval citations. `/api/v1/knowledge/query` adds retrieved context, source metadata, conflict notices, and either a Gemini answer or a clearly labelled deterministic demo answer when Gemini is unavailable.
-
-The default test suite never calls Google. To explicitly verify a real Gemini request, from `backend` run:
-
-```powershell
-$env:USE_MOCK_SERVICES="false"
-$env:RUN_GEMINI_INTEGRATION="1"
-.\.venv\Scripts\python.exe -m pytest -m integration -s
-```
-
-This requires a valid `GEMINI_API_KEY` in `backend/.env` and may consume API quota.
-
-### 4. Run the Frontend (React + Vite)
-Requires Node.js 18+ and `npm`:
 ```powershell
 cd frontend
-npm install
-npm run dev
+npm.cmd install
+npm.cmd run dev
 ```
-Open `http://localhost:5173`. To build for production:
+
+Open `http://localhost:5173` and allow microphone access. The frontend expects the backend at `http://localhost:8000` by default.
+
+**Important:** `USE_MOCK_SERVICES=false` selects the real Gemini service. If the API key is missing, invalid, out of quota, or the Live model is unavailable to the account, the voice session will fail. The RAG database is not required for this voice-only demo.
+
+## Tests and verification
+
+The repository includes backend pytest tests and frontend TypeScript/production-build checks. Run them locally before release:
+
+Backend (from `backend`):
+
 ```powershell
-npm run build
+.\.venv\Scripts\python.exe -m pytest
 ```
 
-### 5. Native voice MVP
+Frontend (from `frontend`):
 
-The browser connects to `ws://127.0.0.1:8000/api/v1/voice/ws`. It sends mono,
-16 kHz, signed 16-bit little-endian PCM from an `AudioWorklet`; the backend
-keeps the Gemini Live session server-side and forwards native 24 kHz PCM back
-to the browser. Set `USE_MOCK_SERVICES=false`, configure a newly rotated
-`GEMINI_API_KEY` in `backend/.env`, and select a Live model available to your
-account with `GEMINI_LIVE_MODEL`. The key is never sent to Vite.
+```powershell
+npm.cmd run build
+```
 
-The default model is `gemini-3.8-live`; Live model availability and billing are
-account-dependent. The default automated tests never open a Google session.
+These automated tests do not by themselves verify a live Gemini Live session. A real voice smoke test requires a configured key/model and available API quota. A manual browser conversation and interruption test has been performed by the author; automated and fresh-environment results should be recorded separately.
+
+## Repository structure
+
+```text
+forgeVoice/
+├── backend/
+│   ├── app/api/             # Health, chat, knowledge, GitHub and voice APIs
+│   ├── app/core/            # Settings, errors and logging
+│   ├── app/integrations/    # GitHub Issues client
+│   ├── app/models/          # Pydantic schemas
+│   ├── app/services/        # Gemini Live, knowledge and action services
+│   └── tests/               # Backend tests
+├── frontend/
+│   ├── public/              # AudioWorklet processors
+│   └── src/                 # React UI, hooks, API client and styles
+├── docs/                    # Architecture and pipeline notes
+├── .env.example             # Safe configuration template
+└── .gitignore
+```
+
+## Future enhancements
+
+1. **Complete the knowledge layer:** configure persistent PostgreSQL + pgvector, verify ingestion and semantic retrieval, and add durable source/version management.
+2. **Connect voice to knowledge:** expose retrieval and conflict-checking tools to Gemini Live so spoken answers can use evidence and cite source/version metadata.
+3. **Finish the ticket workflow:** verify GitHub read/write access against a dedicated sandbox repository and test the approval-to-issue-creation path end to end.
+4. **Improve voice robustness:** add session resumption, reconnect/watchdog handling, durable turn metadata, and improved error diagnostics.
+5. **Validate real-world audio:** test English/Hindi/Kannada code-switching, noisy environments, microphone/speaker combinations, and interruption latency.
+6. **Harden for deployment:** add authentication, authorization, rate limits, secret management, observability, deployment configuration, and security testing.
+7. **Expand automated coverage:** add reproducible browser end-to-end tests and an opt-in live Gemini smoke test in a controlled environment.
 
 ## Documentation
-- [`docs/PROJECT_OVERVIEW.md`](./docs/PROJECT_OVERVIEW.md)
-- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md)
-- [`docs/VOICE_PIPELINE.md`](./docs/VOICE_PIPELINE.md)
-- [`docs/KNOWLEDGE_PIPELINE.md`](./docs/KNOWLEDGE_PIPELINE.md)
-- [`docs/IMPLEMENTATION_ROADMAP.md`](./docs/IMPLEMENTATION_ROADMAP.md)
+
+- [Project overview](docs/PROJECT_OVERVIEW.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Voice pipeline](docs/VOICE_PIPELINE.md)
+- [Knowledge pipeline — experimental/unconfigured for the current demo](docs/KNOWLEDGE_PIPELINE.md)
+- [Implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md)
+
+## Security
+
+- Never commit `.env`, API keys, GitHub tokens, private documents, or real customer/employer data.
+- Use synthetic engineering examples in screenshots and demos.
+- Rotate any credential that may have been exposed in Git history; deleting it from the latest file is not sufficient.
+- Review the full Git history and repository contents before changing this repository's visibility to public.
+
+---
+
+Built for the **Build with Google Gemini Hackathon — PS01: Voice-Powered Enterprise Knowledge & Decision Agent**.
