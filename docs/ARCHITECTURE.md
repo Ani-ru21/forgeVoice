@@ -15,7 +15,8 @@
 |                       Backend (FastAPI + Pydantic)                    |
 |  - API Layer: /health, /api/v1/chat, /knowledge, /actions             |
 |  - Services:                                                          |
-|      * GeminiLiveService (audio session & tool-calling bridge)        |
+|      * GeminiTextService (text synthesis)                             |
+|      * GeminiLiveAudioService (native audio session boundary)         |
 |      * KnowledgeRetrievalService (local embeddings, RAG, conflicts)   |
 |      * ActionApprovalService (human sign-off state machine)           |
 |  - Integrations:                                                      |
@@ -46,19 +47,20 @@ approved; the client also rejects drafts without an approval marker.
 ## Module Boundaries
 
 ### Backend (`backend/app/`)
-- `main.py`: FastAPI factory, lifespan hooks, CORS, `X-Request-ID` middleware, and structured JSON logging.
+- `main.py`: FastAPI factory, lifespan hooks, CORS, `X-Request-ID` middleware, and structured JSON logging. Voice startup does not require PostgreSQL or a vector database.
 - `core/config.py`: `pydantic-settings` configuration reading `.env`, including local embedding and chunking settings.
 - `core/exceptions.py`: Typed domain errors (`ResourceNotFoundError`, `ActionStateError`) mapped to uniform JSON error payloads.
 - `models/`: Pydantic v2 schemas for health, chat turns, citations, conflict notices, and proposed actions.
 - `services/`: Gemini text and native-audio Live services, `LocalVectorKnowledgeService`, pluggable embedding providers, deterministic knowledge stub, and `ActionApprovalService`.
-- `api/v1/voice.py`: Per-browser WebSocket relay. It forwards raw PCM and Live interruption/turn events but never exposes the Gemini credential.
+- `api/v1/voice.py`: Per-browser WebSocket relay. It forwards raw PCM and Live interruption/turn events, suppresses stale interrupted-turn output, and never exposes the Gemini credential.
 - `integrations/`: `GitHubIssuesClient` contract and `StubGitHubIssuesClient`.
 
 ### Frontend (`frontend/src/`)
 - `types/workspace.ts`: TypeScript mirrors of the backend Pydantic contracts.
 - `hooks/useForgeVoiceWorkspace.ts`: Backend-backed query, citation, error, health, and action approval state for the text workspace.
+- `hooks/useLiveVoiceSession.ts` and `hooks/liveVoiceState.ts`: Browser audio lifecycle, bounded reconnect behavior, turn states, barge-in playback suppression, and cleanup.
 - `services/apiClient.ts`: Typed browser client for knowledge queries, health, proposed actions, and explicit approval/rejection decisions. It never receives provider credentials.
 - `components/`: Focused UI panels for conversation, microphone state control, source citations/conflicts, and human-approved action sign-off.
 
 ## Deployment Target
-Both services are designed as stateless containers (with PostgreSQL + Cloud SQL/pgvector externalized) for **Google Cloud Run**, supporting WebSocket sticky sessions for Gemini Live streaming in production.
+Cloud Run with an external database remains a future deployment direction. Production deployment, authentication, observability, durable transcripts, and WebSocket operational hardening are not implemented or verified.

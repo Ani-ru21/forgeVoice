@@ -20,7 +20,7 @@
 - [ ] Persist the index in PostgreSQL + `pgvector`
 - [ ] Add durable connectors and incremental document version synchronization
 
-## Phase 4: GitHub Issues Integration (Current)
+## Phase 4: GitHub Issues Integration (Implemented, live creation unverified)
 - [x] Add server-side GitHub REST client with configured repository and token
 - [x] Add read-only list and individual issue endpoints
 - [x] Gate issue creation behind explicit action approval
@@ -35,8 +35,10 @@
 ## Phase 6A: Gemini Live Native Audio MVP (Implemented)
 - [x] Add WebSocket endpoint `/api/v1/voice/ws` bridging browser AudioWorklet PCM frames to Gemini Live API
 - [x] Implement client AudioWorklet capture (16 kHz) and bounded playback queue (24 kHz)
-- [x] Forward Live interruption events and clear browser playback buffers
+- [x] Keep one session across automatic VAD turns and repeated interruptions
+- [x] Forward Live interruption events, suppress stale generations, and clear browser playback buffers
 - [x] Preserve server-side credentials and add mocked WebSocket relay tests
+- [x] Add frontend voice state machine tests for interruption and bounded reconnect recovery
 
 ## Phase 6B: Gemini Live hardening
 - [ ] Add session resumption/watchdog recovery and durable voice turn metadata

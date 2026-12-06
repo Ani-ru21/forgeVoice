@@ -26,17 +26,20 @@ The implemented endpoint is `/api/v1/voice/ws`. Browser binary frames are raw
 `interrupt`, and `close`.
 
 ## 2. Audio Buffering & Latency Control
-- **Uplink Chunking**: Capture frames at 16 kHz PCM in 20–40 ms slices (`320–640` samples) to keep end-to-end streaming latency low without flooding WebSocket frames.
-- **Downlink Jitter Buffer**: Maintain a small client-side ring buffer (target ~80–120 ms pre-buffer) in an `AudioWorkletProcessor` so minor network jitter does not cause audible clicks.
-- **Backpressure**: Drop stale outbound audio frames only during explicit session reset or barge-in; never block the FastAPI event loop with synchronous I/O.
+- **Uplink Chunking**: The capture worklet resamples microphone input to 16 kHz and emits 640-sample (40 ms) signed 16-bit PCM frames.
+- **Downlink Playback**: The playback worklet consumes 24 kHz signed 16-bit PCM frames through a bounded queue of 20 chunks. It clears the queue immediately on interruption.
+- **Backpressure**: Stale assistant output is suppressed by the backend relay generation state and the frontend state machine; the FastAPI event loop does not perform synchronous provider I/O.
 
 ## 3. VAD, Pauses & Mid-Sentence Barge-In
-Engineers routinely pause to read oscilloscope values or interrupt when the assistant goes down the wrong branch:
-- **Graceful Pauses**: Configure Gemini Live server VAD with an engineering-lab hangover window (e.g., 600–900 ms) plus client-side speech-state telemetry so brief thinking pauses do not prematurely cut off a question.
-- **Mid-Sentence Barge-In**:
-  1. When the client is in `speaking` state and local VAD (or user push-to-interrupt) detects sustained speech above threshold, the client **immediately flushes** its local playback ring buffer for sub-100 ms perceived stop time.
-  2. The client emits a `client_interrupt` event over the WebSocket.
-  3. `GeminiLiveService.handle_interrupt()` cancels pending downstream audio forwarding for the interrupted turn, marks the partial assistant turn as `wasInterrupted`, and transitions state back to `listening`.
+Gemini Live automatic activity detection is configured with an 800 ms silence window. Microphone capture remains active for the whole browser session; user turn completion is not session completion.
+
+Mid-sentence interruption works as follows:
+  1. The frontend immediately clears its playback worklet queue and sends an `interrupt` control event while leaving capture and the WebSocket active.
+  2. The backend increments the playback generation, suppresses stale output from the active model turn, and acknowledges the control event.
+  3. Gemini server-side VAD emits interruption/turn events. The relay forwards the interruption but keeps the same Live session open for the next utterance.
+  4. New PCM continues over the same browser socket; the next model response is played only after the interrupted generation is no longer active.
+
+The implementation does not use local speech-to-text or a separate text-to-speech pipeline.
 
 ## 4. Noisy Engineering Lab Mitigations
 - Enable browser WebRTC audio constraints (`echoCancellation: true`, `noiseSuppression: true`, `autoGainControl: true`) to suppress fan noise, power-supply hum, and speaker feedback.
