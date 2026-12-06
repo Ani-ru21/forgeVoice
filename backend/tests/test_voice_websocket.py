@@ -1,5 +1,6 @@
 """WebSocket relay tests; all Gemini Live objects are local fakes."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
@@ -7,19 +8,20 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_gemini_live_audio_service
+from app.core.exceptions import GeminiServiceError
 from app.main import create_app
 from app.services.gemini_live_audio import LiveAudioSession
 
 
 class FakeSession(LiveAudioSession):
     def __init__(self, interrupted: bool = False, response_limit: int | None = None) -> None:
-        import asyncio
         self.audio: list[bytes] = []
         self.closed = False
         self.ready = False
         self.interrupted = interrupted
         self.response_limit = response_limit
         self.responses_seen = 0
+        self.interrupt_calls = 0
         self.responses: asyncio.Queue[object | None] = asyncio.Queue()
 
     async def send_audio(self, audio: bytes) -> None:
@@ -31,6 +33,7 @@ class FakeSession(LiveAudioSession):
 
     async def interrupt(self) -> None:
         self.ready = True
+        self.interrupt_calls += 1
         self.responses.put_nowait(self._response(interrupted=True))
 
     async def receive(self):
@@ -40,18 +43,26 @@ class FakeSession(LiveAudioSession):
                 return
             yield response
             self.responses_seen += 1
-            if self.response_limit is None or self.responses_seen >= self.response_limit:
+            if self.response_limit is not None and self.responses_seen >= self.response_limit:
                 return
 
     @staticmethod
-    def _response(*, interrupted: bool) -> object:
-        part = SimpleNamespace(inline_data=SimpleNamespace(data=b"native-response-pcm"))
+    def _response(
+        *,
+        interrupted: bool,
+        pcm: bytes = b"native-response-pcm",
+        turn_complete: bool = True,
+        output_text: str | None = None,
+    ) -> object:
+        part = SimpleNamespace(inline_data=SimpleNamespace(data=pcm))
         content = SimpleNamespace(
             model_turn=None if interrupted else SimpleNamespace(parts=[part]),
             interrupted=interrupted,
-            turn_complete=True,
+            turn_complete=turn_complete,
             input_transcription=None,
-            output_transcription=None,
+            output_transcription=(
+                SimpleNamespace(text=output_text) if output_text else None
+            ),
         )
         return SimpleNamespace(server_content=content)
 
@@ -60,14 +71,76 @@ class FakeSession(LiveAudioSession):
         self.responses.put_nowait(None)
 
 
+class ScriptedTurnSession(LiveAudioSession):
+    """Fake session with explicit scripted server events across multiple turns."""
+
+    def __init__(self) -> None:
+        self.audio: list[bytes] = []
+        self.closed = False
+        self.interrupt_calls = 0
+        self.events: asyncio.Queue[object | None] = asyncio.Queue()
+        self.turn_counter = 0
+
+    async def send_audio(self, audio: bytes) -> None:
+        self.audio.append(audio)
+        self.turn_counter += 1
+        if audio == b"first-question":
+            # Stream two partial chunks so client can interrupt mid-response.
+            self.events.put_nowait(
+                FakeSession._response(
+                    interrupted=False,
+                    pcm=b"first-chunk-1",
+                    turn_complete=False,
+                    output_text="Starting long answer...",
+                )
+            )
+        elif audio == b"follow-up-question":
+            self.events.put_nowait(
+                FakeSession._response(
+                    interrupted=False,
+                    pcm=b"second-answer-pcm",
+                    turn_complete=True,
+                    output_text="Sorry, go ahead. Here is the answer.",
+                )
+            )
+        elif audio == b"third-question":
+            self.events.put_nowait(
+                FakeSession._response(
+                    interrupted=False,
+                    pcm=b"third-answer-pcm",
+                    turn_complete=True,
+                    output_text="Got it, continuing in the same session.",
+                )
+            )
+
+    async def end_audio(self) -> None:
+        pass
+
+    async def interrupt(self) -> None:
+        self.interrupt_calls += 1
+
+    async def receive(self):
+        while not self.closed:
+            item = await self.events.get()
+            if item is None:
+                return
+            yield item
+
+    async def close(self) -> None:
+        self.closed = True
+        self.events.put_nowait(None)
+
+
 class FakeService:
-    def __init__(self, session: FakeSession, error: Exception | None = None) -> None:
+    def __init__(self, session: LiveAudioSession, error: Exception | None = None) -> None:
         self.session_instance = session
         self.error = error
+        self.session_open_count = 0
 
     @asynccontextmanager
     async def session(self, session_id: str):
         del session_id
+        self.session_open_count += 1
         if self.error:
             raise self.error
         try:
@@ -150,6 +223,90 @@ def test_voice_websocket_accepts_audio_after_interruption(app) -> None:
     assert fake.closed is True
 
 
+def test_voice_websocket_suppresses_stale_audio_and_survives_consecutive_interruptions(
+    app,
+) -> None:
+    session = ScriptedTurnSession()
+    service = FakeService(session)
+    app.dependency_overrides[get_gemini_live_audio_service] = lambda: service
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/api/v1/voice/ws") as socket:
+            assert socket.receive_json()["type"] == "ready"
+
+            # Turn 1 begins streaming mid-turn audio (not yet turn_complete).
+            socket.send_bytes(b"first-question")
+            assert socket.receive_json()["type"] == "output_transcript"
+            assert socket.receive_bytes() == b"first-chunk-1"
+
+            # User interrupts mid-response -> WebSocket and session stay open.
+            socket.send_json({"type": "interrupt"})
+            ack = socket.receive_json()
+            assert ack["type"] == "interrupt_acknowledged"
+            assert ack["generation"] == 1
+            assert session.closed is False
+
+            # Stale tail chunk + turn_complete from turn 1 must be suppressed.
+            session.events.put_nowait(
+                FakeSession._response(
+                    interrupted=False,
+                    pcm=b"stale-turn1-tail",
+                    turn_complete=True,
+                    output_text="stale text that must not appear",
+                )
+            )
+
+            # User sends a new utterance after interruption on the SAME session.
+            socket.send_bytes(b"follow-up-question")
+            transcript_2 = socket.receive_json()
+            assert transcript_2 == {
+                "type": "output_transcript",
+                "text": "Sorry, go ahead. Here is the answer.",
+            }
+            assert socket.receive_bytes() == b"second-answer-pcm"
+            assert socket.receive_json()["type"] == "turn_complete"
+
+            # Second consecutive interruption via server-VAD two-event sequence:
+            # interrupted=True followed by turn_complete=True.
+            session.events.put_nowait(
+                FakeSession._response(
+                    interrupted=True,
+                    pcm=b"stale-barge-in-bytes",
+                    turn_complete=False,
+                )
+            )
+            interrupted_evt = socket.receive_json()
+            assert interrupted_evt["type"] == "interrupted"
+            assert interrupted_evt["generation"] == 2
+            session.events.put_nowait(
+                FakeSession._response(
+                    interrupted=False,
+                    pcm=b"should-not-play",
+                    turn_complete=True,
+                )
+            )
+            # Clear out any stale output by sending turn 3 on the exact same session.
+            socket.send_bytes(b"third-question")
+            transcript_3 = socket.receive_json()
+            assert transcript_3 == {
+                "type": "output_transcript",
+                "text": "Got it, continuing in the same session.",
+            }
+            assert socket.receive_bytes() == b"third-answer-pcm"
+            assert socket.receive_json()["type"] == "turn_complete"
+
+            assert session.closed is False
+            assert service.session_open_count == 1
+
+    assert session.audio == [
+        b"first-question",
+        b"follow-up-question",
+        b"third-question",
+    ]
+    assert session.interrupt_calls == 1
+    assert session.closed is True
+
+
 def test_voice_websocket_reports_live_session_error(app) -> None:
     app.dependency_overrides[get_gemini_live_audio_service] = lambda: FakeService(
         FakeSession(), RuntimeError("provider unavailable")
@@ -159,3 +316,16 @@ def test_voice_websocket_reports_live_session_error(app) -> None:
             message = socket.receive_json()
             assert message["type"] == "error"
             assert message["code"] == "voice_session_error"
+
+
+def test_voice_websocket_cleans_up_on_gemini_service_error(app) -> None:
+    session = ScriptedTurnSession()
+    app.dependency_overrides[get_gemini_live_audio_service] = lambda: FakeService(
+        session,
+        GeminiServiceError("Live API disconnected", code="gemini_live_error", status_code=502),
+    )
+    with TestClient(app) as client:
+        with client.websocket_connect("/api/v1/voice/ws") as socket:
+            message = socket.receive_json()
+            assert message["type"] == "error"
+            assert message["code"] == "gemini_live_error"

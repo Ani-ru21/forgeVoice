@@ -37,6 +37,7 @@ export function WorkspacePage() {
         backendStatus={backendStatus}
         healthInfo={healthInfo}
         voiceState={voiceState}
+        liveVoiceStatus={liveVoice.liveStatus}
         onRefreshHealth={() => void checkHealth()}
       />
 
@@ -45,6 +46,7 @@ export function WorkspacePage() {
           messages={messages}
           voiceState={voiceState}
           liveVoiceState={liveVoice.voiceState}
+          liveStatus={liveVoice.liveStatus}
           selectedCitationId={selectedCitationId}
           onSelectCitation={setSelectedCitationId}
           onSubmitQuery={submitQuery}

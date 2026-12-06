@@ -40,8 +40,10 @@ class LiveAudioSession(ABC):
 
 
 class GeminiSdkLiveAudioSession(LiveAudioSession):
-    def __init__(self, session: Any) -> None:
+    def __init__(self, session: Any, *, automatic_vad: bool = True) -> None:
         self._session = session
+        self._automatic_vad = automatic_vad
+        self._closed = False
 
     async def send_audio(self, audio: bytes) -> None:
         await self._session.send_realtime_input(
@@ -52,15 +54,29 @@ class GeminiSdkLiveAudioSession(LiveAudioSession):
         await self._session.send_realtime_input(audio_stream_end=True)
 
     async def interrupt(self) -> None:
-        # Server VAD performs the actual generation cancellation when new
-        # speech arrives. This activity marker makes a client push-to-interrupt
-        # explicit without inventing a text turn or a second session.
-        await self._session.send_realtime_input(activity_start=types.ActivityStart())
+        # Gemini Live rejects ActivityStart when automatic server-side VAD is
+        # enabled. Only emit manual activity_start when automatic VAD is off;
+        # when automatic VAD is on, speech barge-in interrupts server-side and
+        # the WebSocket relay suppresses stale playback for manual interrupts.
+        if not self._automatic_vad:
+            await self._session.send_realtime_input(activity_start=types.ActivityStart())
 
-    def receive(self) -> AsyncIterator[Any]:
-        return self._session.receive()
+    async def receive(self) -> AsyncIterator[Any]:
+        # google-genai's AsyncSession.receive() breaks after every turn_complete
+        # (including interrupted turns). Re-enter receive() across turns so one
+        # persistent Gemini Live session stays alive for the whole conversation.
+        while not self._closed:
+            yielded = False
+            async for message in self._session.receive():
+                yielded = True
+                yield message
+                if self._closed:
+                    return
+            if not yielded:
+                return
 
     async def close(self) -> None:
+        self._closed = True
         close = getattr(self._session, "close", None)
         if close:
             result = close()
@@ -115,7 +131,11 @@ class GeminiLiveAudioService:
                 system_instruction=(
                     "You are ForgeVoice, a concise engineering voice assistant. "
                     "Understand English, English-Hindi and English-Kannada code-switching. "
-                    "Preserve technical identifiers such as Rev-C, CRC, 24V and J4."
+                    "Preserve technical identifiers such as Rev-C, CRC, 24V and J4. "
+                    "If the user interrupts you mid-response, stop your previous point immediately. "
+                    "If they paused without finishing a new question, briefly acknowledge naturally "
+                    "(for example, 'Sorry, go ahead. I am listening.' or 'Did you want to add something?'), "
+                    "otherwise respond directly to their new utterance in the same conversation."
                 ),
                 input_audio_transcription=types.AudioTranscriptionConfig(),
                 output_audio_transcription=types.AudioTranscriptionConfig(),

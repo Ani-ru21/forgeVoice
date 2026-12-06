@@ -1,3 +1,4 @@
+import { LiveVoiceStatus } from "../hooks/useLiveVoiceSession";
 import {
   BackendConnectionState,
   HealthResponse,
@@ -8,6 +9,7 @@ interface ConnectionStatusBarProps {
   backendStatus: BackendConnectionState;
   healthInfo: HealthResponse | null;
   voiceState: VoiceState;
+  liveVoiceStatus: LiveVoiceStatus;
   onRefreshHealth: () => void;
 }
 
@@ -18,10 +20,21 @@ const BACKEND_LABEL: Record<BackendConnectionState, string> = {
   offline: "Backend unavailable",
 };
 
+const LIVE_PILL_CLASS: Record<LiveVoiceStatus, string> = {
+  offline: "pill--subtle",
+  connecting: "pill--degraded",
+  reconnecting: "pill--degraded",
+  listening: "pill--connected",
+  processing: "pill--connected",
+  speaking: "pill--connected",
+  error: "pill--offline",
+};
+
 export function ConnectionStatusBar({
   backendStatus,
   healthInfo,
   voiceState,
+  liveVoiceStatus,
   onRefreshHealth,
 }: ConnectionStatusBarProps) {
   return (
@@ -43,6 +56,10 @@ export function ConnectionStatusBar({
           <span className="status-dot" aria-hidden="true" />
           {BACKEND_LABEL[backendStatus]}
           {healthInfo ? ` · v${healthInfo.version}` : ""}
+        </span>
+
+        <span className={`pill ${LIVE_PILL_CLASS[liveVoiceStatus]}`}>
+          Voice: <strong>{liveVoiceStatus.toUpperCase()}</strong>
         </span>
 
         <span className={`pill pill--voice-${voiceState}`}>

@@ -3,18 +3,18 @@ import { SAMPLE_PROMPTS } from "../services/mockWorkspaceData";
 import { ChatMessage, VoiceState } from "../types/workspace";
 import { MessageList } from "./MessageList";
 import { MicControl } from "./MicControl";
-import { LiveConnectionState } from "../hooks/useLiveVoiceSession";
+import { LiveConnectionState, LiveVoiceStatus } from "../hooks/useLiveVoiceSession";
 import "../styles/transcript.css";
 
-interface Props { messages: ChatMessage[]; voiceState: VoiceState; liveVoiceState: VoiceState; selectedCitationId: string | null; onSelectCitation: (id: string) => void; onSubmitQuery: (content: string, language: "en" | "en-hi" | "en-kn") => void; isLoading: boolean; error: string | null; onRetry: () => void; liveConnectionState: LiveConnectionState; liveError: string | null; inputTranscript: string; outputTranscript: string; onStartVoice: () => void; onStopVoice: () => void; onInterruptVoice: () => void; }
+interface Props { messages: ChatMessage[]; voiceState: VoiceState; liveVoiceState: VoiceState; liveStatus: LiveVoiceStatus; selectedCitationId: string | null; onSelectCitation: (id: string) => void; onSubmitQuery: (content: string, language: "en" | "en-hi" | "en-kn") => void; isLoading: boolean; error: string | null; onRetry: () => void; liveConnectionState: LiveConnectionState; liveError: string | null; inputTranscript: string; outputTranscript: string; onStartVoice: () => void; onStopVoice: () => void; onInterruptVoice: () => void; }
 
-export function ConversationPanel({ messages, voiceState, liveVoiceState, selectedCitationId, onSelectCitation, onSubmitQuery, isLoading, error, onRetry, liveConnectionState, liveError, inputTranscript, outputTranscript, onStartVoice, onStopVoice, onInterruptVoice }: Props) {
+export function ConversationPanel({ messages, voiceState, liveVoiceState, liveStatus, selectedCitationId, onSelectCitation, onSubmitQuery, isLoading, error, onRetry, liveConnectionState, liveError, inputTranscript, outputTranscript, onStartVoice, onStopVoice, onInterruptVoice }: Props) {
   const [draft, setDraft] = useState("");
   const [language, setLanguage] = useState<"en" | "en-hi" | "en-kn">("en");
   const submit = (event: FormEvent) => { event.preventDefault(); if (!isLoading && draft.trim()) { onSubmitQuery(draft, language); setDraft(""); } };
   return <section className="conversation-view" aria-label="Engineering conversation">
     <header className="workspace-header"><div><p className="eyebrow">Workspace / Engineering assistant</p><h2>Ask ForgeVoice</h2><p className="subtle">Grounded answers from your indexed engineering knowledge.</p></div><span className={`mode-badge ${voiceState === "processing" ? "mode-badge--active" : ""}`}>{isLoading ? "Searching evidence" : "Text workspace"}</span></header>
-    <MicControl connectionState={liveConnectionState} voiceState={liveVoiceState} error={liveError} onStart={onStartVoice} onStop={onStopVoice} onInterrupt={onInterruptVoice} />
+    <MicControl connectionState={liveConnectionState} voiceState={liveVoiceState} liveStatus={liveStatus} error={liveError} onStart={onStartVoice} onStop={onStopVoice} onInterrupt={onInterruptVoice} />
     {(inputTranscript || outputTranscript) && <div className="voice-transcript" aria-live="polite"><div><strong>You</strong><span>{inputTranscript || "Listening…"}</span></div><div><strong>ForgeVoice</strong><span>{outputTranscript || "Thinking…"}</span></div></div>}
     {error && <div className="alert alert--error" role="alert"><span>{error}</span><button className="link-button" onClick={onRetry}>Retry</button></div>}
     <div className="conversation-surface">
