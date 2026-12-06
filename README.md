@@ -183,5 +183,3 @@ forgeVoice/
 - Review the full Git history and repository contents before changing this repository's visibility to public.
 
 ---
-
-Built for the **Build with Google Gemini Hackathon — PS01: Voice-Powered Enterprise Knowledge & Decision Agent**.
